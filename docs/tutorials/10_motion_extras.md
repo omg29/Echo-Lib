@@ -157,34 +157,27 @@ bot.profileDrive(36, 2500);
 bot.profileTurn(90, 1200);
 ```
 
-### Pivot around a goal
+### pivot
 
-`pivot` moves the robot around a goal it's already touching, to the goal's next face. It keeps pushing into the goal the
-whole time while it turns to the new heading.
-
-```cpp
-bot.moveToPoint(0, 24, 2000).collision(true, 200); // drive into the goal
-bot.pivot(60, 2000); // go around to the face where the robot points at 60 degrees
-```
-
-The heading is the way the robot faces when it's flat on the next face. On a goal with 6 sides, each face is 60 degrees
-from the last. On one with 4 sides, it's 90. A clockwise turn also goes clockwise around the goal.
+Turn with your own power on each side, and stop at a heading. Use it to move around a goal to its next face.
 
 ```cpp
-bot.pivot(60, 2000, {.push = 45}); // push harder, if it comes off the goal
-bot.pivot(60, 2000, {.push = 25, .maxSpeed = 75}); // push less and turn harder, if it gets stuck
-bot.pivot(60, 2000, {.forwards = false}); // the back of the robot is touching the goal
+// heading, left power, right power, timeout
+bot.pivot(60, 40, -80, 2000); // turn right, stop at 60 degrees
+bot.pivot(-60, -80, 40, 2000); // turn left, stop at -60 degrees
 ```
 
-**What the robot needs:**
+Run the side you're turning toward backwards, and the other side forwards but slower. Negative power is backwards.
 
-- **Wheels that roll sideways,** like omni wheels. The robot slides sideways around the goal, so traction wheels fight it.
-- **Something that keeps the goal centered,** like a V-shaped aligner. With a flat front, the goal can slide off to one
-  side.
-- **A sideways tracking wheel,** if you want the position to stay right. Without one, odometry can't see the slide, so call
-  `bot.setPose(x, y, heading)` once the pivot is done.
+It runs your powers for most of the turn, then eases both sides off together so it stops at the angle.
 
-If it goes past the face, raise `bot.settings.turnKD` or lower `maxSpeed`.
+- **It comes off the goal:** give the forward side more power, or the backward side less.
+- **It pushes into the goal too hard:** do the opposite.
+- **It goes past the angle:** raise `bot.settings.pivotKD` (120 by default).
+- **It slows down too early:** raise `bot.settings.pivotKP` (5 by default).
+
+The powers pick the direction, even if it's the long way around. If it spins almost all the way around, the powers are on
+the wrong sides.
 
 ## Mirroring
 

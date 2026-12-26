@@ -205,13 +205,18 @@ Motion Bot::profileTurn(float heading, int timeout) {
     return Motion(this, s);
 }
 
-Motion Bot::pivot(float heading, int timeout, PivotParams params) {
+Motion Bot::pivot(float heading, float leftPower, float rightPower, int timeout) {
+    if (mirrored) {
+        heading = -heading;
+        std::swap(leftPower, rightPower);
+    }
     Motion::Spec s;
     s.type = Motion::Type::PIVOT;
-    s.heading = mirrored ? -heading : heading;
+    s.heading = heading;
     s.timeout = timeout;
-    s.pivot = params;
-    s.pivot.push = std::clamp(std::fabs(params.push), 0.0f, 100.0f);
+    s.leftPower = std::clamp(leftPower, -127.0f, 127.0f);
+    s.rightPower = std::clamp(rightPower, -127.0f, 127.0f);
+    s.direction = leftPower > rightPower ? AngularDirection::CW_CLOCKWISE : AngularDirection::CCW_COUNTERCLOCKWISE;
     return Motion(this, s);
 }
 
@@ -571,44 +576,60 @@ void Bot::runProfile() {
     }
 }
 
+void Bot::runPivot() {
+    const float l = current.leftPower, r = current.rightPower;
+    const float start = chassis.getPose().theta;
+    // equal powers never turn, and a robot that's already there would go all the way around
+    if (l == r || std::fabs(degError(current.heading, start)) < 2) return;
+    const float total = std::fabs(angleError(current.heading, start, false, current.direction));
+    const float dir = l > r ? 1 : -1; // clockwise is positive
+    const float top = std::max(std::fabs(l), std::fabs(r));
+    float power = 0; // of the stronger side. The other one keeps the same share of it, so the robot turns the same way
+    float turned = 0;
+    std::uint32_t before = pros::millis(), settled = 0;
+    while (!cancelled && pros::millis() - startTime < static_cast<std::uint32_t>(current.timeout) &&
+           compState == pros::competition::get_status()) {
+        const float now = dir * (chassis.getPose().theta - start);
+        const std::uint32_t time = pros::millis();
+        const float speed = time > before ? (now - turned) * 10 / (time - before) : 0; // degrees per 10 ms
+        turned = now;
+        before = time;
+        const float error = total - turned;
+        // full power until it's close, then ease off. Goes negative to brake, or to come back if it went past
+        float out = settings.pivotKP * error - settings.pivotKD * speed;
+        if (std::fabs(error) > 2) out += std::copysign(14, error); // enough to beat friction
+        const float most = std::min(top, chassis.speedCap);
+        out = std::clamp(out, -most / 2, most); // braking harder than that would jerk it off the goal
+        float accel = settings.accel;
+        if (settings.liftHeight) accel += (settings.tippyAccel - accel) * std::clamp(settings.liftHeight(), 0.0f, 1.0f);
+        if (std::fabs(out) > std::fabs(power)) out = std::clamp(out, power - accel, power + accel);
+        power = out;
+        tank(l * power / top, r * power / top);
+        if (std::fabs(error) >= 2) settled = 0;
+        else if (settled == 0) settled = time;
+        else if (time - settled >= 100) break;
+        pros::delay(10);
+    }
+}
+
 void Bot::runOwn() {
-    if (current.type == Motion::Type::PROFILE_DRIVE || current.type == Motion::Type::PROFILE_TURN) {
-        runProfile();
+    if (current.type != Motion::Type::UNTIL) {
+        if (current.type == Motion::Type::PIVOT) runPivot();
+        else runProfile();
         tank(0, 0);
         ownRunning = false;
         return;
     }
-    const bool isPivot = current.type == Motion::Type::PIVOT;
-    PID angular(settings.turnKP, 0, settings.turnKD);
     float prevOut = 0;
-    std::uint32_t settled = 0;
     while (!cancelled && pros::millis() - startTime < static_cast<std::uint32_t>(current.timeout) &&
            compState == pros::competition::get_status()) {
-        const float error = degError(current.heading, chassis.getPose().theta);
-        float out = isPivot ? angular.update(error) : current.speed;
-        if (isPivot) {
-            // the goal rubs against the robot, so small corrections need a little extra to move it
-            if (std::fabs(error) > settings.turnSettleRange) out += std::copysign(14, error);
-            // leave room for the push, or a fast turn would weaken it
-            const float most = std::min(current.pivot.maxSpeed, 127 - current.pivot.push);
-            out = std::clamp(out, -most, most);
-        }
-        out = std::clamp(out, -chassis.speedCap, chassis.speedCap);
+        float out = std::clamp(current.speed, -chassis.speedCap, chassis.speedCap);
         float accel = settings.accel;
         if (settings.liftHeight) accel += (settings.tippyAccel - accel) * std::clamp(settings.liftHeight(), 0.0f, 1.0f);
         if (std::fabs(out) > std::fabs(prevOut)) out = std::clamp(out, prevOut - accel, prevOut + accel);
         prevOut = out;
-        if (isPivot) {
-            // clockwise is positive. The two sides always add up to the push, so the robot never lets go of the goal
-            const float push = current.pivot.forwards ? current.pivot.push : -current.pivot.push;
-            tank(push + out, push - out);
-            if (std::fabs(error) >= settings.turnSettleRange) settled = 0;
-            else if (settled == 0) settled = pros::millis();
-            else if (pros::millis() - settled >= settings.settleTime) break;
-        } else {
-            tank(out, out);
-            if (current.distanceLeft() <= 0) break;
-        }
+        tank(out, out);
+        if (current.distanceLeft() <= 0) break;
         pros::delay(10);
     }
     tank(0, 0);

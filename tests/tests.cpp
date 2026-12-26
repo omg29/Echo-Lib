@@ -404,7 +404,7 @@ void waitUntilDistance() {
     CHECK(y > 45 && y < 60, "moveToPoint y %.1f", y);
     bot.waitUntilDone();
     const float heading = chassis.getPose().theta;
-    bot.pivot(90, 2500);
+    bot.pivot(90, 30, -60, 2500);
     bot.waitUntil(30);
     const float turned = chassis.getPose().theta - heading;
     CHECK(turned > 25 && turned < 60, "pivot from %.1f turned %.1f", heading, turned);
@@ -425,35 +425,49 @@ void waitUntilDistance() {
     bot.stepMode = false;
 }
 
-void pivotKeepsPushing() {
-    // front on the goal, back on the goal, slowed down, then mirrored
-    for (int i = 0; i < 4; i++) {
+void pivotPowers() {
+    struct Run {
+            float heading, left, right;
+            bool mirror;
+            float end, realLeft, realRight;
+    };
+    const Run runs[] = {{60, 30, -60, false, 60, 30, -60}, // right
+                        {-60, -60, 30, false, -60, -60, 30}, // left
+                        {60, 30, -60, true, -60, -60, 30}, // mirrored
+                        {200, 30, -60, false, 200, 30, -60}}; // the powers pick the way round, not the shortest path
+    for (const Run& run : runs) {
         bot.setPose(0, 0, 0);
-        bot.mirror(i == 3);
-        const float push = i == 1 ? -35 : 35;
-        double worst = 0, slowed = 0;
-        sim::motor(2).highest = sim::motor(3).highest = 0;
-        if (i == 2) bot.pivot(60, 3000).slowBefore(1000, 10);
-        else bot.pivot(60, 3000, {.forwards = i != 1});
+        bot.mirror(run.mirror);
+        bot.pivot(run.heading, run.left, run.right, 4000);
+        double l = 0, r = 0; // the most each side got while speeding up
         while (!bot.stats().running) pros::delay(1);
-        const std::uint32_t start = pros::millis();
         while (bot.stats().running) {
-            const double l = sim::motor(2).power, r = sim::motor(3).power;
+            const double left = sim::motor(2).power, right = sim::motor(3).power;
+            if (std::fabs(left) > std::fabs(l)) l = left;
+            if (std::fabs(right) > std::fabs(r)) r = right;
             pros::delay(2);
-            // skip it if the powers were changing, or the drive has stopped
-            if (l != sim::motor(2).power || r != sim::motor(3).power || l == 0 || r == 0) continue;
-            worst = std::max(worst, std::fabs((l + r) / 2 - push));
-            if (pros::millis() - start > 400) slowed = std::max(slowed, std::fabs(l - r) / 2);
         }
-        const float heading = chassis.getPose().theta, target = i == 3 ? -60 : 60;
-        CHECK(std::fabs(heading - target) < 5, "run %d ended at %.1f", i, heading);
-        CHECK(worst < 3, "run %d push was off by %.1f", i, worst);
-        // 35 to push plus up to 60 to turn
-        const double top = std::max(sim::motor(2).highest, sim::motor(3).highest);
-        CHECK(top > 45 && top < 97, "run %d used %.1f", i, top);
-        if (i == 2) CHECK(slowed > 5 && slowed < 12, "slowBefore turned with %.1f", slowed);
+        // the sides keep their directions and the 1 to 2 balance, and never go over
+        CHECK(l * run.realLeft > 0 && r * run.realRight > 0, "powers %.0f, %.0f", l, r);
+        CHECK(std::fabs(l / r - run.realLeft / run.realRight) < 0.15, "powers %.0f, %.0f", l, r);
+        CHECK(std::max(std::fabs(l), std::fabs(r)) > 25 && std::max(std::fabs(l), std::fabs(r)) < 61, "powers %.0f, %.0f",
+              l, r);
+        const float heading = chassis.getPose().theta;
+        CHECK(std::fabs(heading - run.end) < 4, "to %.0f ended at %.1f", run.end, heading);
+        CHECK(sim::motor(2).power == 0 && sim::motor(3).power == 0, "still moving");
         bot.mirror(false);
     }
+    // slowing down keeps the balance between the sides, and stops closer
+    bot.setPose(0, 0, 0);
+    bot.pivot(120, 40, -80, 4000).slowBefore(80, 20).wait();
+    CHECK(std::fabs(chassis.getPose().theta - 120) < 4, "slowed, ended at %.1f", chassis.getPose().theta);
+    // already there, or nothing to turn with
+    bot.setPose(0, 0, 0);
+    const std::uint32_t start = pros::millis();
+    bot.pivot(1, 40, -80, 2000).wait();
+    bot.pivot(60, 50, 50, 2000).wait();
+    CHECK(pros::millis() - start < 500 && std::fabs(chassis.getPose().theta) < 2, "moved to %.1f",
+          chassis.getPose().theta);
 }
 
 void logLevels() {
@@ -503,7 +517,7 @@ int main(int argc, char** argv) {
 #endif
                                                    {"slowBeforeWall", slowBeforeWall},
                                                    {"waitUntilDistance", waitUntilDistance},
-                                                   {"pivotKeepsPushing", pivotKeepsPushing},
+                                                   {"pivotPowers", pivotPowers},
                                                    {"collisionExit", collisionExit},
                                                    {"logging", logging},
                                                    {"collisionSlip", collisionSlip},

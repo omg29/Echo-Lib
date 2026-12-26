@@ -14,21 +14,14 @@
 namespace echo {
 /** @brief settings for driver control, pivot and driveUntil. Keep this order */
 struct BotSettings {
-        float turnKP = 2, turnKD = 60; // pivot
+        float turnKP = 2; // keeps profileDrive straight
         float accel = 8; // pivot and driveUntil, max change in power per 10ms
-        float turnSettleRange = 3; // pivot, degrees
-        std::uint32_t settleTime = 120;
         std::function<float()> liftHeight = nullptr; // 0 to 1, anti-tip
         float tippyAccel = 2; // accel with the lift all the way up
         // motion profiles. maxVel 0 = 85% of what the drivetrain can do
         float maxVel = 0, maxAccel = 80; // in/s, in/s^2
         float kS = 8, kV = 0, kA = 0.2f, kX = 6; // kV 0 = worked out from the drivetrain
-};
-
-struct PivotParams {
-        float push = 35; // power that holds the robot against the goal, the whole time
-        float maxSpeed = 60; // most power used for turning, on top of the push
-        bool forwards = true; // false if the back of the robot is touching the goal
+        float pivotKP = 5, pivotKD = 120; // how pivot slows down to stop at the heading
 };
 
 struct DriverProfile {
@@ -106,7 +99,7 @@ class Motion {
                 int timeout = 4000;
                 std::function<void()> start; // calls the LemLib motion
                 std::function<float()> distanceLeft; // driveUntil and follow, inches until it stops
-                PivotParams pivot;
+                float leftPower = 0, rightPower = 0; // pivot
                 AngularDirection direction = AngularDirection::AUTO;
                 bool forwards = true; // which end faces the point
                 std::uint32_t collision = 0; // ms, 0 = off
@@ -159,11 +152,22 @@ class Bot {
 
         // new movements
         /**
-         * @brief move around a goal you're touching, to its next face. Keeps pushing into the goal while turning to
-         * the heading. A clockwise turn also goes clockwise around the goal. Needs wheels that roll sideways, and
-         * something on the robot that keeps the goal centered
+         * @brief turn with your own power on each side, and stop at the heading. Both sides ease off together near the
+         * end. For moving around a goal, run the side you turn toward backwards and the other side forwards, slower.
+         * The powers pick the direction: more on the left turns clockwise
+         *
+         * @param heading where to stop, in degrees
+         * @param leftPower -127 to 127, negative is backwards
+         * @param rightPower -127 to 127, negative is backwards
+         * @param timeout longest time it can take, in ms
+         *
+         * @b Example
+         * @code {.cpp}
+         * // turn right to 60 degrees: right side backwards, left side forwards but slower
+         * bot.pivot(60, 40, -80, 2000);
+         * @endcode
          */
-        Motion pivot(float heading, int timeout, PivotParams params = {});
+        Motion pivot(float heading, float leftPower, float rightPower, int timeout);
         /** @brief drive straight (negative speed for back) until the sensor reads this many inches */
         Motion driveUntil(pros::Distance& sensor, float inches, int timeout, float speed = 50);
 
@@ -223,6 +227,7 @@ class Bot {
         void endEarly(const char* reason); // the robot is stuck
         float turnLeft(float heading, float theta) const; // degrees left to turn
         void runOwn(); // pivot, driveUntil and profiles
+        void runPivot();
         void runProfile();
         void autotune(bool turning, int rounds);
         void tank(float left, float right);

@@ -18,7 +18,3 @@ See [Motion extras](../tutorials/10_motion_extras.md) for an example of each one
 ```{doxygenstruct} echo::DriverProfile
 :members:
 ```
-
-```{doxygenstruct} echo::PivotParams
-:members:
-```

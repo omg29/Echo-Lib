@@ -254,23 +254,15 @@ as on [Chassis](#motions), without `async`. These are new:
 | Method | What it does |
 | --- | --- |
 | `follow(path, lookahead, timeout, forwards = true)` | follow a path |
-| `pivot(heading, timeout, params = {})` | move around a goal the robot is touching, to its next face |
+| `pivot(heading, leftPower, rightPower, timeout)` | turn with your own power on each side, and stop at the heading |
 | `driveUntil(sensor, inches, timeout, speed = 50)` | drive straight until a distance sensor reads this close. Negative speed goes backwards |
 | `profileDrive(inches, timeout)` | drive straight with smooth acceleration. Negative goes backwards |
 | `profileTurn(heading, timeout)` | turn with smooth acceleration |
 
-`PivotParams`:
-
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| `push` | 35 | power that holds the robot against the goal, the whole time |
-| `maxSpeed` | 60 | most power used for turning, on top of the push |
-| `forwards` | true | false if the back of the robot is touching the goal |
-
-See [Pivot around a goal](./tutorials/10_motion_extras.md#pivot-around-a-goal) for what the robot needs.
+See [Pivot](./tutorials/10_motion_extras.md#pivot) for how to pick the powers.
 
 ```cpp
-bot.pivot(60, 2000, {.push = 40});
+bot.pivot(60, 40, -80, 2000); // left side 40, right side -80, stop at 60 degrees
 bot.driveUntil(frontSensor, 4, 2000);
 bot.profileDrive(36, 2500);
 bot.waitUntilDone();
@@ -347,10 +339,8 @@ The third argument to `Bot`, or change `bot.settings` at any time.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `turnKP`, `turnKD` | 2, 60 | gains for `pivot`. `turnKP` also keeps `profileDrive` straight |
+| `turnKP` | 2 | how hard `profileDrive` corrects its heading |
 | `accel` | 8 | most the power can rise every 10 ms in `pivot` and `driveUntil` |
-| `turnSettleRange` | 3 | degrees that count as done for `pivot` |
-| `settleTime` | 120 | how long it has to stay there |
 | `liftHeight` | none | a function returning 0 (down) to 1 (up). Turns on anti-tip |
 | `tippyAccel` | 2 | `accel` with the lift all the way up |
 | `maxVel` | 0 | profile top speed in in/s. 0 = 85% of what the drive can do |
@@ -359,6 +349,7 @@ The third argument to `Bot`, or change `bot.settings` at any time.
 | `kV` | 0 | power per in/s. 0 = worked out from the drivetrain |
 | `kA` | 0.2 | power per in/s² |
 | `kX` | 6 | how hard profiles correct a position error |
+| `pivotKP`, `pivotKD` | 5, 120 | how `pivot` slows down to stop at the heading |
 
 Anti-tip covers `drive` in arcade mode, `pivot` and `driveUntil`, not the other motions.
 

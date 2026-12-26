@@ -30,7 +30,7 @@ same movement code. As in LemLib, a new motion waits for the running one.
 
     bot.moveToPoint(0, 48, 2000).slowBefore(12_in, 50).after(10_in, [] { lift.moveTo(500); });
     bot.moveToPoint(0, 60, 2000).slowAfter(30_in, 50).before(6_in, [] { clamp.extend(); }).collision(true, 300);
-    bot.pivot(60, 2000); // touching a goal: move around it to the face at heading 60
+    bot.pivot(60, 40, -80, 2000); // left side 40, right side -80, stop at 60 degrees
     bot.driveUntil(front, 4, 2000);
     bot.mirror(true); bot.stepMode = true; bot.cancel();
 
