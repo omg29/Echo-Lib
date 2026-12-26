@@ -211,7 +211,7 @@ Motion Bot::pivot(float heading, int timeout, PivotParams params) {
     s.heading = mirrored ? -heading : heading;
     s.timeout = timeout;
     s.pivot = params;
-    if (mirrored) s.pivot.side = params.side == Side::LEFT ? Side::RIGHT : Side::LEFT;
+    s.pivot.push = std::clamp(std::fabs(params.push), 0.0f, 100.0f);
     return Motion(this, s);
 }
 
@@ -586,17 +586,22 @@ void Bot::runOwn() {
            compState == pros::competition::get_status()) {
         const float error = degError(current.heading, chassis.getPose().theta);
         float out = isPivot ? angular.update(error) : current.speed;
+        if (isPivot) {
+            // the goal rubs against the robot, so small corrections need a little extra to move it
+            if (std::fabs(error) > settings.turnSettleRange) out += std::copysign(14, error);
+            // leave room for the push, or a fast turn would weaken it
+            const float most = std::min(current.pivot.maxSpeed, 127 - current.pivot.push);
+            out = std::clamp(out, -most, most);
+        }
         out = std::clamp(out, -chassis.speedCap, chassis.speedCap);
         float accel = settings.accel;
         if (settings.liftHeight) accel += (settings.tippyAccel - accel) * std::clamp(settings.liftHeight(), 0.0f, 1.0f);
         if (std::fabs(out) > std::fabs(prevOut)) out = std::clamp(out, prevOut - accel, prevOut + accel);
         prevOut = out;
         if (isPivot) {
-            const float half = trackWidth / 2;
-            const float inner = out * (current.pivot.radius - half) / (current.pivot.radius + half);
-            // clockwise is positive. Around a left point the wheels run the other way
-            if (current.pivot.side == Side::RIGHT) tank(out, inner);
-            else tank(-inner, -out);
+            // clockwise is positive. The two sides always add up to the push, so the robot never lets go of the goal
+            const float push = current.pivot.forwards ? current.pivot.push : -current.pivot.push;
+            tank(push + out, push - out);
             if (std::fabs(error) >= settings.turnSettleRange) settled = 0;
             else if (settled == 0) settled = pros::millis();
             else if (pros::millis() - settled >= settings.settleTime) break;

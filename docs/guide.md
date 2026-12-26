@@ -254,7 +254,7 @@ as on [Chassis](#motions), without `async`. These are new:
 | Method | What it does |
 | --- | --- |
 | `follow(path, lookahead, timeout, forwards = true)` | follow a path |
-| `pivot(heading, timeout, params = {})` | turn around a point beside the robot |
+| `pivot(heading, timeout, params = {})` | move around a goal the robot is touching, to its next face |
 | `driveUntil(sensor, inches, timeout, speed = 50)` | drive straight until a distance sensor reads this close. Negative speed goes backwards |
 | `profileDrive(inches, timeout)` | drive straight with smooth acceleration. Negative goes backwards |
 | `profileTurn(heading, timeout)` | turn with smooth acceleration |
@@ -263,11 +263,14 @@ as on [Chassis](#motions), without `async`. These are new:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `radius` | 12 | inches from the robot's center to the pivot point |
-| `side` | `Side::RIGHT` | which side the pivot point is on, `Side::LEFT` or `Side::RIGHT` |
+| `push` | 35 | power that holds the robot against the goal, the whole time |
+| `maxSpeed` | 60 | most power used for turning, on top of the push |
+| `forwards` | true | false if the back of the robot is touching the goal |
+
+See [Pivot around a goal](./tutorials/10_motion_extras.md#pivot-around-a-goal) for what the robot needs.
 
 ```cpp
-bot.pivot(90, 1500, {.radius = 10, .side = Side::LEFT});
+bot.pivot(60, 2000, {.push = 40});
 bot.driveUntil(frontSensor, 4, 2000);
 bot.profileDrive(36, 2500);
 bot.waitUntilDone();
@@ -344,9 +347,9 @@ The third argument to `Bot`, or change `bot.settings` at any time.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `turnKP`, `turnKD` | 2, 10 | gains for `pivot`. `turnKP` also keeps `profileDrive` straight |
+| `turnKP`, `turnKD` | 2, 60 | gains for `pivot`. `turnKP` also keeps `profileDrive` straight |
 | `accel` | 8 | most the power can rise every 10 ms in `pivot` and `driveUntil` |
-| `turnSettleRange` | 1.5 | degrees that count as done for `pivot` |
+| `turnSettleRange` | 3 | degrees that count as done for `pivot` |
 | `settleTime` | 120 | how long it has to stay there |
 | `liftHeight` | none | a function returning 0 (down) to 1 (up). Turns on anti-tip |
 | `tippyAccel` | 2 | `accel` with the lift all the way up |

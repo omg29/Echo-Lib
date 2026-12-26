@@ -149,9 +149,6 @@ bot.endMotion(); // end this movement early. Its leftover actions still run
 These aren't in LemLib. They take the same extras.
 
 ```cpp
-// turn around a point 12 inches to the robot's left
-bot.pivot(90, 1500, {.radius = 12, .side = Side::LEFT});
-
 // drive forward until the distance sensor reads 4 inches. Use a negative speed to go backwards
 bot.driveUntil(frontSensor, 4, 2000, 50);
 
@@ -159,6 +156,35 @@ bot.driveUntil(frontSensor, 4, 2000, 50);
 bot.profileDrive(36, 2500);
 bot.profileTurn(90, 1200);
 ```
+
+### Pivot around a goal
+
+`pivot` moves the robot around a goal it's already touching, to the goal's next face. It keeps pushing into the goal the
+whole time while it turns to the new heading.
+
+```cpp
+bot.moveToPoint(0, 24, 2000).collision(true, 200); // drive into the goal
+bot.pivot(60, 2000); // go around to the face where the robot points at 60 degrees
+```
+
+The heading is the way the robot faces when it's flat on the next face. On a goal with 6 sides, each face is 60 degrees
+from the last. On one with 4 sides, it's 90. A clockwise turn also goes clockwise around the goal.
+
+```cpp
+bot.pivot(60, 2000, {.push = 45}); // push harder, if it comes off the goal
+bot.pivot(60, 2000, {.push = 25, .maxSpeed = 75}); // push less and turn harder, if it gets stuck
+bot.pivot(60, 2000, {.forwards = false}); // the back of the robot is touching the goal
+```
+
+**What the robot needs:**
+
+- **Wheels that roll sideways,** like omni wheels. The robot slides sideways around the goal, so traction wheels fight it.
+- **Something that keeps the goal centered,** like a V-shaped aligner. With a flat front, the goal can slide off to one
+  side.
+- **A sideways tracking wheel,** if you want the position to stay right. Without one, odometry can't see the slide, so call
+  `bot.setPose(x, y, heading)` once the pivot is done.
+
+If it goes past the face, raise `bot.settings.turnKD` or lower `maxSpeed`.
 
 ## Mirroring
 

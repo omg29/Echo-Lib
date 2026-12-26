@@ -14,9 +14,9 @@
 namespace echo {
 /** @brief settings for driver control, pivot and driveUntil. Keep this order */
 struct BotSettings {
-        float turnKP = 2, turnKD = 10; // pivot
+        float turnKP = 2, turnKD = 60; // pivot
         float accel = 8; // pivot and driveUntil, max change in power per 10ms
-        float turnSettleRange = 1.5f;
+        float turnSettleRange = 3; // pivot, degrees
         std::uint32_t settleTime = 120;
         std::function<float()> liftHeight = nullptr; // 0 to 1, anti-tip
         float tippyAccel = 2; // accel with the lift all the way up
@@ -25,11 +25,10 @@ struct BotSettings {
         float kS = 8, kV = 0, kA = 0.2f, kX = 6; // kV 0 = worked out from the drivetrain
 };
 
-enum class Side { LEFT, RIGHT };
-
 struct PivotParams {
-        float radius = 12; // inches from robot center to the pivot point
-        Side side = Side::RIGHT;
+        float push = 35; // power that holds the robot against the goal, the whole time
+        float maxSpeed = 60; // most power used for turning, on top of the push
+        bool forwards = true; // false if the back of the robot is touching the goal
 };
 
 struct DriverProfile {
@@ -159,6 +158,11 @@ class Bot {
         Motion follow(const asset& path, float lookahead, int timeout, bool forwards = true);
 
         // new movements
+        /**
+         * @brief move around a goal you're touching, to its next face. Keeps pushing into the goal while turning to
+         * the heading. A clockwise turn also goes clockwise around the goal. Needs wheels that roll sideways, and
+         * something on the robot that keeps the goal centered
+         */
         Motion pivot(float heading, int timeout, PivotParams params = {});
         /** @brief drive straight (negative speed for back) until the sensor reads this many inches */
         Motion driveUntil(pros::Distance& sensor, float inches, int timeout, float speed = 50);

@@ -425,6 +425,37 @@ void waitUntilDistance() {
     bot.stepMode = false;
 }
 
+void pivotKeepsPushing() {
+    // front on the goal, back on the goal, slowed down, then mirrored
+    for (int i = 0; i < 4; i++) {
+        bot.setPose(0, 0, 0);
+        bot.mirror(i == 3);
+        const float push = i == 1 ? -35 : 35;
+        double worst = 0, slowed = 0;
+        sim::motor(2).highest = sim::motor(3).highest = 0;
+        if (i == 2) bot.pivot(60, 3000).slowBefore(1000, 10);
+        else bot.pivot(60, 3000, {.forwards = i != 1});
+        while (!bot.stats().running) pros::delay(1);
+        const std::uint32_t start = pros::millis();
+        while (bot.stats().running) {
+            const double l = sim::motor(2).power, r = sim::motor(3).power;
+            pros::delay(2);
+            // skip it if the powers were changing, or the drive has stopped
+            if (l != sim::motor(2).power || r != sim::motor(3).power || l == 0 || r == 0) continue;
+            worst = std::max(worst, std::fabs((l + r) / 2 - push));
+            if (pros::millis() - start > 400) slowed = std::max(slowed, std::fabs(l - r) / 2);
+        }
+        const float heading = chassis.getPose().theta, target = i == 3 ? -60 : 60;
+        CHECK(std::fabs(heading - target) < 5, "run %d ended at %.1f", i, heading);
+        CHECK(worst < 3, "run %d push was off by %.1f", i, worst);
+        // 35 to push plus up to 60 to turn
+        const double top = std::max(sim::motor(2).highest, sim::motor(3).highest);
+        CHECK(top > 45 && top < 97, "run %d used %.1f", i, top);
+        if (i == 2) CHECK(slowed > 5 && slowed < 12, "slowBefore turned with %.1f", slowed);
+        bot.mirror(false);
+    }
+}
+
 void logLevels() {
     static std::string seen;
     struct Sink : BaseSink {
@@ -472,6 +503,7 @@ int main(int argc, char** argv) {
 #endif
                                                    {"slowBeforeWall", slowBeforeWall},
                                                    {"waitUntilDistance", waitUntilDistance},
+                                                   {"pivotKeepsPushing", pivotKeepsPushing},
                                                    {"collisionExit", collisionExit},
                                                    {"logging", logging},
                                                    {"collisionSlip", collisionSlip},
